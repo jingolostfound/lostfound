@@ -91,17 +91,21 @@ details.guide-box[open] summary{margin-bottom:10px}
 .steps .n{flex:none;width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;margin-top:1px}
 .steps b{display:block;font-size:16px;line-height:1.35}
 .steps span.d{display:block;font-size:14.5px;color:var(--muted);margin-top:2px}
+.bkday{margin:18px 0 6px;font-size:16px;color:var(--blue-dark)}
+#app .tabs .tab{font-size:14px;padding:0 4px}
 </style></head>
 <body>
 <div id="studentwrap"><div class="wrap">
   <header class="top"><button id="menubtn" class="menu-btn" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="menu">☰</button><div><p class="school" id="school"></p><h1 id="title"></h1></div></header>
   <nav id="menu" class="menu" aria-label="메뉴" hidden>
-    <button type="button" data-view="find">🔍 분실물 찾기</button>
+    <button type="button" data-view="find">📋 분실물 리스트</button>
+    <button type="button" data-view="pickup">🔎 분실물 찾기</button>
     <button type="button" data-view="submit">📝 분실물 등록</button>
     <button type="button" data-view="inquiry">💬 문의하기</button>
   </nav>
   <div id="demo"></div>
   <div id="view-find">
+  <h2 class="pagehead">분실물 리스트</h2>
   <div id="guide"></div>
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-stored" aria-selected="true" data-tab="stored">보관 중</button>
@@ -113,6 +117,7 @@ details.guide-box[open] summary{margin-bottom:10px}
   </div>
   <div id="list" class="list" aria-live="polite"></div>
   </div>
+  <div id="view-pickup" hidden></div>
   <div id="view-submit" hidden></div>
   <div id="view-inquiry" hidden></div>
   <footer><a href="#admin">관리자</a></footer>
@@ -142,20 +147,29 @@ window.APP_CONFIG = {
     "기타"
   ],
   "storageLocation": "생활교육실",
+  "reserve": {
+    "slots": ["12:50", "13:00", "13:10"],
+    "lastDate": "2026-12-31",
+    "dropPlaces": [
+      { "name": "생활교육실", "reserve": false },
+      { "name": "2-4반", "reserve": true }
+    ],
+    "pickupPlaces": ["2-4반", "학생회실"]
+  },
   "guides": {
     "find": { "title": "내 물건 찾아가기", "steps": [
-      ["사진과 관리 번호 확인", "이 사이트에서 내 물건을 찾고, 맞으면 \u0027반환 신청\u0027을 남겨 주세요."],
-      ["생활교육실에서 설명", "관리 번호를 말하고, 잃어버린 상황과 사진에 없는 특징을 알려 주세요."],
-      ["확인되면 가져가기", "설명이 기록과 맞으면 물건을 돌려드려요."]
+      ["분실물 리스트에서 확인", "사진과 관리 번호로 내 물건이 있는지 찾아보세요."],
+      ["분실물 찾기에서 예약", "찾으러 갈 곳(2-4반 또는 학생회실)과 날짜, 시간을 골라 예약해요."],
+      ["예약한 시간에 가서 설명", "관리 번호를 말하고, 잃어버린 상황과 사진에 없는 특징을 알려 주세요. 기록과 맞으면 돌려받아요."]
     ]},
     "drop": { "title": "분실물 맡기기", "steps": [
-      ["생활교육실로 가져가기", "주운 물건을 생활교육실에 가져가 주세요."],
-      ["주운 곳 알려주기", "어디서, 언제 주웠는지 간단히 말해 주세요."],
-      ["맡기면 끝", "사진과 함께 이 사이트 목록에 올라와요."]
+      ["맡길 곳 고르기", "생활교육실은 예약 없이, 2-4반은 날짜와 시간을 예약해요."],
+      ["분실물 등록에서 신청", "주운 물건 정보와 맡길 곳을 입력해 신청해요."],
+      ["물건 가져가기", "생활교육실로 가져가거나, 예약한 시간에 2-4반으로 가져가 주세요."]
     ]}
   },
   "submissionBucket": "submission-photos",
-  "submitNotice": "주운 물건을 등록 신청하면 확인한 뒤 목록에 올려요. 신청한 물건은 바로 목록에 나타나지 않아요. 물건은 직접 생활교육실로 가져다 주세요.",
+  "submitNotice": "주운 물건을 등록 신청하면 확인한 뒤 목록에 올려요. 신청한 물건은 바로 목록에 나타나지 않아요. 물건은 신청할 때 고른 곳(생활교육실 또는 2-4반)으로 직접 가져다 주세요.",
   "inquiryNotice": "분실물에 관한 질문이나 건의를 남겨 주세요. 분실물 운영팀이 확인해요. 답변이 필요하면 학년·반·이름을 함께 적어 주세요."
 };
 /* ===== 설정 끝 ===== */
@@ -249,6 +263,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
   const PUBLIC_COLUMNS = "id,seq_no,name,category,description,storage_location,status,photo_path,registered_at,returned_at";
   const state = { tab: "stored", q: "", cat: "" };
   let items = [];
+  let pickupPreset = null;
 
   document.title = C.siteTitle + " | " + C.schoolName;
   $("school").textContent = C.schoolName;
@@ -305,45 +320,13 @@ window.addEventListener('hashchange', function(){ location.reload(); });
         h("dt", { text: "보관 장소" }), h("dd", { text: C.storageLocation }),
         i.status === "returned" ? [h("dt", { text: "반환일" }), h("dd", { text: formatDate(i.returned_at) })] : null
       ),
-      i.status === "stored" ? h("p", { class: "notice-guide", text: "내 물건 같다면 반환 신청을 남기고, 위 관리 번호를 기억해 생활교육실로 와 주세요. 신청만으로는 돌려받을 수 없고, 생활교육실에서 확인을 받아야 해요." }) : null,
-      i.status === "stored" ? h("div", { class: "formbtns" }, h("button", { class: "btn block", type: "button", text: "반환 신청", onclick: () => openReturn(i) })) : null,
+      i.status === "stored" ? h("p", { class: "notice-guide", text: "내 물건 같다면 아래 버튼으로 찾으러 갈 곳과 시간을 예약하고, 위 관리 번호를 기억해 와 주세요. 예약만으로는 돌려받을 수 없고, 가서 확인을 받아야 해요." }) : null,
+      i.status === "stored" ? h("div", { class: "formbtns" }, h("button", { class: "btn block", type: "button", text: "찾으러 가기 (예약)", onclick: () => { d.close(); pickupPreset = i.id; show("pickup"); } })) : null,
       h("div", { class: "formbtns" }, h("button", { class: "btn ghost block", type: "button", onclick: () => d.close(), text: "닫기" }))
     ));
     d.showModal();
   }
   $("detail").addEventListener("click", (e) => { if (e.target === $("detail")) $("detail").close(); });
-
-  /* ---------- 반환 신청 ---------- */
-  function openReturn(i) {
-    const d = $("detail");
-    const contact = h("input", { required: true, maxlength: "100", placeholder: "예: 2학년 3반 홍길동", autocomplete: "off" });
-    const err = h("p", { class: "err", role: "alert" });
-    const btn = h("button", { class: "btn block", type: "submit", text: "신청 보내기" });
-    const form = h("form", { class: "dlg" },
-      h("h2", { text: "반환 신청", style: "margin-top:0" }),
-      h("p", { class: "meta", text: formatNo(i.seq_no) + " · " + i.name }),
-      h("p", { class: "notice-guide", text: "신청은 '내 물건 같아요'라는 요청이에요. 신청만으로는 돌려받을 수 없고, 생활교육실에서 관리 번호와 물건의 특징을 설명해 확인을 받아야 해요. 같은 물건에 여러 명이 신청하면 학생회와 상의해 정해요." }),
-      h("label", { text: "학년·반·이름 (연락처) *" }), contact,
-      h("p", { class: "help", text: "생활교육실에서 본인 확인에만 쓰이고, 따로 연락하지는 않아요. 전화번호처럼 꼭 필요하지 않은 개인정보는 적지 마세요." }),
-      err,
-      h("div", { class: "formbtns" }, h("button", { class: "btn ghost", type: "button", text: "취소", onclick: () => openDetail(i) }), btn));
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault(); err.textContent = "";
-      if (!sb) { err.textContent = "임시 화면이라 저장되지 않아요. (연결 후 사용할 수 있어요)"; return; }
-      if (!contact.value.trim()) { err.textContent = "학년·반·이름을 적어 주세요."; return; }
-      if (tooSoon()) { err.textContent = "방금 보냈어요. 1분 뒤에 다시 시도해 주세요."; return; }
-      btn.disabled = true; btn.textContent = "보내는 중…";
-      const { error } = await sb.from("return_requests").insert({ item_id: i.id, contact: contact.value.trim() });
-      if (error) { err.textContent = "보내지 못했어요. 이미 반환된 물건이거나 잠시 문제가 있을 수 있어요. 잠시 후 다시 시도해 주세요."; btn.disabled = false; btn.textContent = "신청 보내기"; return; }
-      markSent();
-      d.replaceChildren(h("div", { class: "dlg" },
-        h("h2", { text: "신청이 접수됐어요", style: "margin-top:0" }),
-        h("p", { text: "따로 연락은 가지 않아요. 생활교육실로 와서 관리 번호 " + formatNo(i.seq_no) + "를 알려 주세요. 잃어버린 상황과 사진에 없는 특징을 설명하면 확인한 뒤 돌려드려요." }),
-        h("div", { class: "formbtns" }, h("button", { class: "btn block", type: "button", text: "닫기", onclick: () => d.close() }))));
-    });
-    d.replaceChildren(form);
-  }
-
 
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
     state.tab = b.dataset.tab;
@@ -355,12 +338,13 @@ window.addEventListener('hashchange', function(){ location.reload(); });
 
   /* ---------- 메뉴 / 화면 전환 ---------- */
   const SUB_BUCKET = C.submissionBucket || "submission-photos";
-  const views = { find: $("view-find"), submit: $("view-submit"), inquiry: $("view-inquiry") };
+  const views = { find: $("view-find"), pickup: $("view-pickup"), submit: $("view-submit"), inquiry: $("view-inquiry") };
   const built = {};
   function show(view) {
     Object.entries(views).forEach(([k, el]) => { el.hidden = k !== view; });
     document.querySelectorAll("#menu button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.view === view)));
     $("menu").hidden = true; $("menubtn").setAttribute("aria-expanded", "false");
+    if (view === "pickup") buildPickup(views.pickup);
     if (view === "submit" && !built.submit) { built.submit = true; buildSubmit(views.submit); }
     if (view === "inquiry" && !built.inquiry) { built.inquiry = true; buildInquiry(views.inquiry); }
     window.scrollTo(0, 0);
@@ -380,7 +364,106 @@ window.addEventListener('hashchange', function(){ location.reload(); });
       h("section", { class: "notice" }, h("h2", { text: title }), h("p", { text })),
       h("div", { class: "formbtns" },
         h("button", { class: "btn ghost", type: "button", text: again.label, onclick: again.fn }),
-        h("button", { class: "btn", type: "button", text: "분실물 찾기로", onclick: () => show("find") })));
+        h("button", { class: "btn", type: "button", text: "분실물 리스트로", onclick: () => show("find") })));
+  }
+
+  /* ---------- 예약 (날짜·시간) ---------- */
+  const R = C.reserve;
+  const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+  const kstToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+  const kstNowHM = () => new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false });
+  const dayLabel = (iso) => { const d = new Date(iso + "T00:00:00Z"); return (d.getUTCMonth() + 1) + "월 " + d.getUTCDate() + "일 (" + DOW[d.getUTCDay()] + ")"; };
+  function weekdays() {
+    const out = [], [y, m, d] = kstToday().split("-").map(Number), last = Date.parse(R.lastDate + "T00:00:00Z");
+    for (let t = Date.UTC(y, m - 1, d); t <= last; t += 864e5) {
+      const w = new Date(t).getUTCDay();
+      if (w !== 0 && w !== 6) out.push(new Date(t).toISOString().slice(0, 10));
+    }
+    return out;
+  }
+  function schedulePicker(getPlace) {
+    const days = weekdays();
+    const dateSel = h("select", {}, h("option", { value: "", text: "날짜 선택" }), ...days.map((iso) => h("option", { value: iso, text: dayLabel(iso) })));
+    const slotSel = h("select", {}, h("option", { value: "", text: "시간 선택" }), ...R.slots.map((t) => h("option", { value: t, text: t })));
+    const box = h("div", {},
+      h("label", { text: "날짜 *" }), dateSel,
+      h("label", { text: "시간 *" }), slotSel,
+      h("p", { class: "help", text: "평일 " + R.slots.join(" · ") + " 중에서 고를 수 있어요. 한 시간대에는 1명만 예약할 수 있어요." }));
+    async function refresh() {
+      const place = getPlace(), date = dateSel.value;
+      [...slotSel.options].forEach((o) => { o.disabled = false; o.textContent = o.value || "시간 선택"; });
+      if (!date) return;
+      if (date === kstToday()) {
+        const now = kstNowHM();
+        [...slotSel.options].forEach((o) => { if (o.value && o.value <= now) { o.disabled = true; o.textContent = o.value + " (지남)"; } });
+      }
+      if (sb && place) {
+        const { data, error } = await sb.rpc("taken_slots", { p_place: place, p_date: date });
+        if (!error) {
+          const taken = (data || []).map((r) => (typeof r === "string" ? r : r.visit_slot));
+          [...slotSel.options].forEach((o) => { if (o.value && taken.includes(o.value)) { o.disabled = true; o.textContent = o.value + " (마감)"; } });
+        }
+      }
+      if (slotSel.selectedOptions[0] && slotSel.selectedOptions[0].disabled) slotSel.value = "";
+    }
+    dateSel.addEventListener("change", refresh);
+    return { box, refresh, value: () => ({ date: dateSel.value, slot: slotSel.value }) };
+  }
+  const slotErr = (error) => String((error && error.message) || "").includes("slot_taken");
+
+  /* ---------- 분실물 찾기 (찾으러 가기 예약) ---------- */
+  async function buildPickup(root) {
+    const preset = pickupPreset; pickupPreset = null;
+    const head = h("h2", { class: "pagehead", text: "분실물 찾기" });
+    root.replaceChildren(head, h("p", { class: "muted", text: "불러오는 중…" }));
+    let list;
+    if (!sb) list = DEMO.filter((i) => i.status === "stored");
+    else {
+      const { data, error } = await sb.from("items").select("id,seq_no,name").eq("status", "stored").order("seq_no", { ascending: false }).limit(1000);
+      if (error) { root.replaceChildren(head, h("p", { class: "empty", text: "목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요." })); return; }
+      list = data;
+    }
+    if (!list.length) { root.replaceChildren(head, h("p", { class: "empty", text: "지금 보관 중인 분실물이 없어요." })); return; }
+    const itemSel = h("select", { required: true }, h("option", { value: "", text: "물건 선택" }), ...list.map((i) => h("option", { value: i.id, text: formatNo(i.seq_no) + " · " + i.name })));
+    if (preset) itemSel.value = preset;
+    const contact = h("input", { required: true, maxlength: "100", autocomplete: "off", placeholder: "예: 2학년 3반 홍길동" });
+    const placeSel = h("select", {}, ...R.pickupPlaces.map((n) => h("option", { value: n, text: n + " (예약 필요)" })));
+    const picker = schedulePicker(() => placeSel.value);
+    placeSel.addEventListener("change", picker.refresh);
+    const err = h("p", { class: "err", role: "alert" });
+    const btn = h("button", { class: "btn block", type: "submit", text: "예약하기" });
+    const form = h("form", {},
+      head,
+      h("section", { class: "notice" }, h("p", { text: "내 물건을 찾으러 갈 곳과 시간을 예약해요. 예약만으로는 돌려받을 수 없고, 가서 관리 번호와 물건의 특징을 설명해 확인을 받아야 해요. 같은 물건에 여러 명이 예약하면 임의로 돌려주지 않고 학생회와 상의해 정해요." })),
+      h("label", { text: "찾을 물건 *" }), itemSel,
+      h("p", { class: "help", text: "분실물 리스트에서 사진과 관리 번호를 먼저 확인해 보세요." }),
+      h("label", { text: "학년·반·이름 *" }), contact,
+      h("p", { class: "help", text: "본인 확인에만 쓰여요. 전화번호처럼 꼭 필요하지 않은 개인정보는 적지 마세요." }),
+      h("label", { text: "찾으러 갈 곳 *" }), placeSel,
+      picker.box,
+      err, h("div", { class: "formbtns" }, btn));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault(); err.textContent = "";
+      const v = picker.value();
+      if (!itemSel.value) { err.textContent = "찾을 물건을 골라 주세요."; return; }
+      if (!contact.value.trim()) { err.textContent = "학년·반·이름을 적어 주세요."; return; }
+      if (!v.date || !v.slot) { err.textContent = "날짜와 시간을 골라 주세요."; return; }
+      if (!sb) { err.textContent = "임시 화면이라 저장되지 않아요. (연결 후 사용할 수 있어요)"; return; }
+      if (tooSoon()) { err.textContent = "방금 보냈어요. 1분 뒤에 다시 시도해 주세요."; return; }
+      btn.disabled = true; btn.textContent = "보내는 중…";
+      const { error } = await sb.from("return_requests").insert({ item_id: itemSel.value, contact: contact.value.trim(), visit_place: placeSel.value, visit_date: v.date, visit_slot: v.slot });
+      if (error) {
+        err.textContent = slotErr(error) ? "방금 다른 사람이 이 시간을 예약했어요. 다른 시간을 골라 주세요."
+          : "예약하지 못했어요. 이미 반환된 물건이거나 고른 시간이 지났을 수 있어요. 다시 시도해 주세요.";
+        btn.disabled = false; btn.textContent = "예약하기"; picker.refresh(); return;
+      }
+      markSent();
+      const it = list.find((x) => x.id === itemSel.value);
+      root.replaceChildren(doneBox("예약이 접수됐어요",
+        dayLabel(v.date) + " " + v.slot + "에 " + placeSel.value + "로 와 주세요. 관리 번호 " + formatNo(it.seq_no) + "를 말하고, 잃어버린 상황과 사진에 없는 특징을 설명하면 확인한 뒤 돌려드려요. 따로 연락은 가지 않아요.",
+        { label: "하나 더 예약하기", fn: () => show("pickup") }));
+    });
+    root.replaceChildren(form);
   }
 
   /* ---------- 분실물 등록 신청 ---------- */
@@ -394,6 +477,14 @@ window.addEventListener('hashchange', function(){ location.reload(); });
     const prev = h("img", { class: "preview", alt: "사진 미리보기", hidden: true });
     file.addEventListener("change", () => { if (file.files[0]) { prev.src = URL.createObjectURL(file.files[0]); prev.hidden = false; } });
     const contact = h("input", { maxlength: "100", placeholder: "예: 2학년 3반 홍길동" });
+    const contactLabel = h("label", { text: "보내는 사람 (선택)" });
+    const dropSel = h("select", {}, ...R.dropPlaces.map((p) => h("option", { value: p.name, text: p.name + (p.reserve ? " (예약 필요)" : " (예약 없이 방문)") })));
+    const picker = schedulePicker(() => dropSel.value);
+    const needRes = () => (R.dropPlaces.find((p) => p.name === dropSel.value) || {}).reserve;
+    const syncDrop = () => { picker.box.hidden = !needRes(); contactLabel.textContent = needRes() ? "학년·반·이름 *" : "보내는 사람 (선택)"; picker.refresh(); };
+    dropSel.addEventListener("change", syncDrop);
+    let photoDone = null;
+    file.addEventListener("change", () => { photoDone = null; });
     const trap = h("input", { name: "website", tabindex: "-1", autocomplete: "off", "aria-hidden": "true" });
     const err = h("p", { class: "err", role: "alert" });
     const btn = h("button", { class: "btn block", type: "submit", text: "등록 신청 보내기" });
@@ -401,6 +492,8 @@ window.addEventListener('hashchange', function(){ location.reload(); });
     const form = h("form", {},
       h("h2", { class: "pagehead", text: "분실물 등록" }),
       h("section", { class: "notice" }, h("p", { text: C.submitNotice })),
+      h("label", { text: "맡길 곳 *" }), dropSel,
+      picker.box,
       h("label", { text: "물품명 *" }), name,
       h("label", { text: "종류" }), cat,
       h("label", { text: "설명 (선택)" }), desc,
@@ -409,36 +502,43 @@ window.addEventListener('hashchange', function(){ location.reload(); });
       h("label", { text: "발견 장소 (선택)" }), place,
       h("p", { class: "help", text: "목록에는 나오지 않아요." }),
       h("label", { text: "발견 날짜 (선택)" }), date,
-      h("label", { text: "보내는 사람 (선택)" }), contact,
+      contactLabel, contact,
       h("p", { class: "help", text: "목록에는 공개되지 않아요. 학년·반·이름이면 충분해요. 전화번호나 주소는 적지 마세요." }),
       h("div", { class: "hp" }, h("label", { text: "이 칸은 비워 두세요" }), trap),
       err, h("div", { class: "formbtns" }, btn));
+    syncDrop();
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault(); err.textContent = "";
       const again = { label: "하나 더 등록하기", fn: () => { built.submit = false; show("submit"); } };
       if (trap.value) { root.replaceChildren(doneBox("신청이 접수됐어요", "확인한 뒤 목록에 올려요.", again)); return; }
       if (!sb) { err.textContent = "임시 화면이라 저장되지 않아요. (연결 후 사용할 수 있어요)"; return; }
+      const res = needRes(), v = picker.value();
+      if (res && (!v.date || !v.slot)) { err.textContent = "2-4반에 맡기려면 날짜와 시간을 골라 주세요."; return; }
+      if (res && !contact.value.trim()) { err.textContent = "예약하려면 학년·반·이름을 적어 주세요."; return; }
       if (tooSoon()) { err.textContent = "방금 신청을 보냈어요. 1분 뒤에 다시 시도해 주세요."; return; }
       btn.disabled = true; btn.textContent = "보내는 중…";
       try {
-        let photo_path = null;
-        if (file.files[0]) {
+        let photo_path = photoDone;
+        if (file.files[0] && !photo_path) {
           const blob = await resizeImage(file.files[0]);
           photo_path = crypto.randomUUID() + ".jpg";
           const up = await sb.storage.from(SUB_BUCKET).upload(photo_path, blob, { contentType: "image/jpeg" });
           if (up.error) throw up.error;
+          photoDone = photo_path;
         }
         const { error } = await sb.from("submissions").insert({
           name: name.value.trim(), category: cat.value, description: desc.value.trim(),
           found_place: place.value.trim(), found_date: date.value || null,
-          contact: contact.value.trim(), photo_path });
+          contact: contact.value.trim(), photo_path,
+          visit_place: dropSel.value, visit_date: res ? v.date : null, visit_slot: res ? v.slot : null });
         if (error) throw error;
         markSent();
-        root.replaceChildren(doneBox("신청이 접수됐어요", "확인한 뒤 목록에 올려요. 올라오기까지 시간이 걸릴 수 있어요.", again));
+        const where = res ? dayLabel(v.date) + " " + v.slot + "에 " + dropSel.value + "로" : dropSel.value + "로";
+        root.replaceChildren(doneBox("신청이 접수됐어요", "물건을 " + where + " 가져다 주세요. 확인한 뒤 목록에 올려요.", again));
       } catch (ex) {
-        err.textContent = "보내지 못했어요. 잠시 후 다시 시도해 주세요.";
-        btn.disabled = false; btn.textContent = "등록 신청 보내기";
+        err.textContent = slotErr(ex) ? "방금 다른 사람이 이 시간을 예약했어요. 다른 시간을 골라 주세요." : "보내지 못했어요. 고른 시간이 지났거나 잠시 문제가 있을 수 있어요. 다시 시도해 주세요.";
+        btn.disabled = false; btn.textContent = "등록 신청 보내기"; picker.refresh();
       }
     });
     root.replaceChildren(form);
@@ -482,7 +582,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
   const SUB_BUCKET = C.submissionBucket || "submission-photos";
   const app = document.getElementById("app");
   const editor = document.getElementById("editor");
-  const state = { tab: "stored", q: "", items: [], sec: "items", subTab: "pending", inqTab: "open", retTab: "pending" };
+  const state = { tab: "stored", q: "", items: [], sec: "items", subTab: "pending", inqTab: "open", retTab: "pending", bkTab: "up" };
   const view = { content: null };
   let toastTimer;
 
@@ -557,7 +657,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
     app.replaceChildren(
       h("div", { class: "bar" }, h("h1", { text: "관리자", style: "margin:0;font-size:22px" }),
         h("button", { class: "btn ghost", type: "button", text: "로그아웃", onclick: async () => { await sb.auth.signOut(); showLogin(); } })),
-      h("div", { class: "tabs", role: "tablist" }, secBtn("items", "물품"), secBtn("ret", "반환 신청"), secBtn("subs", "등록 신청"), secBtn("inq", "문의")),
+      h("div", { class: "tabs", role: "tablist" }, secBtn("items", "물품"), secBtn("book", "예약"), secBtn("ret", "찾기 신청"), secBtn("subs", "등록 신청"), secBtn("inq", "문의")),
       content);
     showSection(content); refreshCounts();
   }
@@ -572,7 +672,8 @@ window.addEventListener('hashchange', function(){ location.reload(); });
   }
 
   function showSection(content) {
-    if (state.sec === "ret") showReturns(content);
+    if (state.sec === "book") showBookings(content);
+    else if (state.sec === "ret") showReturns(content);
     else if (state.sec === "subs") showSubmissions(content);
     else if (state.sec === "inq") showInquiries(content);
     else showItems(content);
@@ -626,7 +727,8 @@ window.addEventListener('hashchange', function(){ location.reload(); });
       s.description ? meta("설명 " + s.description) : null,
       s.found_place ? meta("발견 장소 " + s.found_place) : null,
       s.found_date ? meta("발견 날짜 " + s.found_date) : null,
-      s.contact ? meta("보낸 사람 " + s.contact) : null);
+      s.contact ? meta("보낸 사람 " + s.contact) : null,
+      s.visit_place ? meta("맡길 곳 " + s.visit_place + (s.visit_date ? " · 예약 " + s.visit_date + " " + s.visit_slot : "")) : null);
     const actions = pending
       ? [h("button", { class: "btn", type: "button", text: "승인하고 등록", onclick: () => openEditor(null, s) }),
          h("button", { class: "btn danger", type: "button", text: "거절", onclick: () => rejectSub(s) })]
@@ -659,19 +761,52 @@ window.addEventListener('hashchange', function(){ location.reload(); });
     refreshView();
   }
 
-  /* ---------- 반환 신청 ---------- */
+  /* ---------- 예약 현황 (승인 없이 확인만) ---------- */
+  const kstToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+  const DOWK = ["일", "월", "화", "수", "목", "금", "토"];
+  const dayLabelA = (iso) => { const d = new Date(iso + "T00:00:00Z"); return (d.getUTCMonth() + 1) + "월 " + d.getUTCDate() + "일 (" + DOWK[d.getUTCDay()] + ")"; };
+  async function showBookings(content) {
+    const list = h("div", { class: "list" }, h("p", { class: "muted", text: "불러오는 중…" }));
+    const tabBtn = (key, label) => h("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(state.bkTab === key), text: label,
+      onclick: () => { state.bkTab = key; showBookings(content); } });
+    content.replaceChildren(
+      h("p", { class: "muted", text: "학생이 고른 방문 예약입니다. 승인은 필요 없고, 같은 장소·시간은 자동으로 겹치지 않습니다." }),
+      h("div", { class: "tabs", role: "tablist" }, tabBtn("up", "다가오는 예약"), tabBtn("past", "지난 예약")), list);
+    const today = kstToday(), up = state.bkTab === "up";
+    const f = (q) => (up ? q.gte("visit_date", today) : q.lt("visit_date", today)).order("visit_date", { ascending: up }).limit(500);
+    const [a, b] = await Promise.all([
+      f(sb.from("submissions").select("id,name,contact,status,visit_place,visit_date,visit_slot").not("visit_date", "is", null).neq("status", "rejected")),
+      f(sb.from("return_requests").select("id,contact,status,visit_place,visit_date,visit_slot,items(seq_no,name)").not("visit_date", "is", null))]);
+    if (a.error || b.error) { list.replaceChildren(h("p", { class: "err", text: "불러오기 실패: " + msgOf(a.error || b.error) + " (예약 SQL을 실행했는지 확인하세요.)" })); return; }
+    const rows = [
+      ...a.data.map((s) => ({ kind: "맡기기", date: s.visit_date, slot: s.visit_slot, place: s.visit_place, who: s.contact, what: s.name, done: s.status === "approved" })),
+      ...b.data.map((r) => ({ kind: "찾기", date: r.visit_date, slot: r.visit_slot, place: r.visit_place, who: r.contact, what: r.items ? formatNo(r.items.seq_no) + " · " + r.items.name : "삭제된 물품", done: r.status === "done" }))];
+    rows.sort((x, y) => (x.date + x.slot).localeCompare(y.date + y.slot) * (up ? 1 : -1));
+    if (!rows.length) { list.replaceChildren(h("p", { class: "empty", text: up ? "다가오는 예약이 없습니다." : "지난 예약이 없습니다." })); return; }
+    const out = []; let last = "";
+    rows.forEach((r) => {
+      if (r.date !== last) { last = r.date; out.push(h("h3", { class: "bkday", text: dayLabelA(r.date) })); }
+      out.push(h("article", { class: "card" }, h("div", { style: "padding:12px" },
+        h("div", { class: "row" }, h("span", { class: "name", style: "margin:0", text: r.slot + " · " + r.place }), h("span", { class: "badge " + (r.kind === "맡기기" ? "stored" : "returned"), text: r.kind })),
+        h("p", { class: "meta", style: "word-break:break-word", text: r.what }),
+        h("p", { class: "meta", style: "word-break:break-word", text: "학생 " + (r.who || "(이름 없음)") + (r.done ? " · 처리됨" : "") }))));
+    });
+    list.replaceChildren(...out);
+  }
+
+  /* ---------- 찾기 신청 ---------- */
   async function showReturns(content) {
     const list = h("div", { class: "list" }, h("p", { class: "muted", text: "불러오는 중…" }));
     const tabBtn = (key, label) => h("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(state.retTab === key), text: label,
       onclick: () => { state.retTab = key; showReturns(content); } });
     content.replaceChildren(
-      h("p", { class: "muted", text: "학생이 '내 물건 같아요'라고 보낸 신청입니다. 신청만으로는 반환하지 않고, 생활교육실에서 설명을 비공개 정보와 대조해 확인한 뒤 돌려주세요." }),
+      h("p", { class: "muted", text: "학생이 '분실물 찾기'에서 예약한 신청입니다. 예약만으로는 반환하지 않고, 설명을 비공개 정보와 대조해 확인한 뒤 돌려주세요." }),
       h("div", { class: "tabs", role: "tablist" }, tabBtn("pending", "대기 중"), tabBtn("done", "처리됨")), list);
     let qy = sb.from("return_requests").select("*, items(seq_no,name,status,photo_path)").order("created_at", { ascending: false }).limit(500);
     qy = state.retTab === "pending" ? qy.eq("status", "pending") : qy.neq("status", "pending");
     const { data, error } = await qy;
     if (error) { list.replaceChildren(h("p", { class: "err", text: "불러오기 실패: " + msgOf(error) })); return; }
-    if (!data.length) { list.replaceChildren(h("p", { class: "empty", text: state.retTab === "pending" ? "대기 중인 반환 신청이 없습니다." : "처리된 반환 신청이 없습니다." })); return; }
+    if (!data.length) { list.replaceChildren(h("p", { class: "empty", text: state.retTab === "pending" ? "대기 중인 찾기 신청이 없습니다." : "처리된 찾기 신청이 없습니다." })); return; }
     const counts = {};
     data.forEach((r) => { counts[r.item_id] = (counts[r.item_id] || 0) + 1; });
     list.replaceChildren(...data.map((r) => retCard(r, counts[r.item_id], state.retTab === "pending")));
@@ -685,6 +820,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
         h("h3", { class: "name", text: it.name || "" }),
         meta("신청 " + formatDate(r.created_at)),
         meta("신청자 " + r.contact),
+        r.visit_date ? meta("예약 " + r.visit_date + " " + r.visit_slot + " · " + r.visit_place) : null,
         it.status === "returned" ? meta("※ 이미 반환 완료된 물품입니다.") : null,
         pending && n > 1 ? h("p", { class: "err", style: "margin:6px 0 0", text: "⚠ 같은 물품에 " + n + "명이 신청했습니다. 임의로 반환하지 말고 학생회와 상의하세요." }) : null),
       h("div", { class: "actions" },
@@ -696,7 +832,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
     catch (e) { toast("변경 실패: " + msgOf(e)); }
   }
   async function deleteReturn(r) {
-    if (!confirm("이 반환 신청을 삭제할까요? 되돌릴 수 없습니다.")) return;
+    if (!confirm("이 찾기 신청을 삭제할까요? 되돌릴 수 없습니다.")) return;
     try { await mustChange(sb.from("return_requests").delete().eq("id", r.id)); toast("삭제했습니다."); refreshView(); }
     catch (e) { toast("삭제 실패: " + msgOf(e)); }
   }
@@ -898,6 +1034,8 @@ window.addEventListener('hashchange', function(){ location.reload(); });
     add(blocked(await sb.from("inquiries").select("*").limit(1)), "문의 내용을 읽을 수 없음");
     add(blocked(await sb.from("return_requests").select("*").limit(1)), "반환 신청 내용(신청자 정보)을 읽을 수 없음");
     add(blocked(await sb.from("return_requests").update({ status: "done" }).eq("id", Z).select()), "반환 신청을 처리 완료로 바꿀 수 없음");
+    add(blocked(await sb.from("slot_bookings").select("*").limit(1)), "예약 기록을 직접 읽을 수 없음");
+    add(!!(await sb.from("slot_bookings").insert({ visit_place: "2-4반", visit_date: "2099-01-01", visit_slot: "12:50", kind: "drop", ref_id: Z })).error, "예약 칸을 직접 만들 수 없음");
     add(blocked(await sb.from("admins").select("*").limit(1)), "관리자 목록을 읽을 수 없음");
     add(blocked(await sb.from("items").update({ name: "x" }).eq("id", Z).select()), "물품을 수정할 수 없음");
     add(blocked(await sb.from("items").delete().eq("id", Z).select()), "물품을 삭제할 수 없음");
