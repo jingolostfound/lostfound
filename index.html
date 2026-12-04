@@ -93,13 +93,15 @@ details.guide-box[open] summary{margin-bottom:10px}
 .steps span.d{display:block;font-size:14.5px;color:var(--muted);margin-top:2px}
 .bkday{margin:18px 0 6px;font-size:16px;color:var(--blue-dark)}
 #app .tabs .tab{font-size:14px;padding:0 4px}
+#app .tabs{flex-wrap:wrap}#app .tabs .tab{flex:1 1 30%}
 </style></head>
 <body>
 <div id="studentwrap"><div class="wrap">
   <header class="top"><button id="menubtn" class="menu-btn" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="menu">☰</button><div><p class="school" id="school"></p><h1 id="title"></h1></div></header>
   <nav id="menu" class="menu" aria-label="메뉴" hidden>
     <button type="button" data-view="find">📋 분실물 리스트</button>
-    <button type="button" data-view="pickup">🔎 분실물 찾기</button>
+    <button type="button" data-view="pickup">🎫 찾아가기 예약</button>
+    <button type="button" data-view="lost">🙋 찾아주세요</button>
     <button type="button" data-view="submit">📝 분실물 등록</button>
     <button type="button" data-view="inquiry">💬 문의하기</button>
   </nav>
@@ -118,6 +120,7 @@ details.guide-box[open] summary{margin-bottom:10px}
   <div id="list" class="list" aria-live="polite"></div>
   </div>
   <div id="view-pickup" hidden></div>
+  <div id="view-lost" hidden></div>
   <div id="view-submit" hidden></div>
   <div id="view-inquiry" hidden></div>
   <footer><a href="#admin">관리자</a></footer>
@@ -138,6 +141,7 @@ window.APP_CONFIG = {
   "supabaseUrl": "https://dqqszayqnphaayjbjdhi.supabase.co",
   "supabaseAnonKey": "sb_publishable_wC_3IU_MQgfR1PYJUNgqJg_PYg6W-aR",
   "photoBucket": "item-photos",
+  "lostBucket": "lost-photos",
   "itemNoPrefix": "L-",
   "categories": [
     "전자기기",
@@ -159,7 +163,7 @@ window.APP_CONFIG = {
   "guides": {
     "find": { "title": "내 물건 찾아가기", "steps": [
       ["분실물 리스트에서 확인", "사진과 관리 번호로 내 물건이 있는지 찾아보세요."],
-      ["분실물 찾기에서 예약", "찾으러 갈 곳(2-4반 또는 학생회실)과 날짜, 시간을 골라 예약해요."],
+      ["찾아가기 예약에서 예약", "찾으러 갈 곳(2-4반 또는 학생회실)과 날짜, 시간을 골라 예약해요."],
       ["예약한 시간에 가서 설명", "관리 번호를 말하고, 잃어버린 상황과 사진에 없는 특징을 알려 주세요. 기록과 맞으면 돌려받아요."]
     ]},
     "drop": { "title": "분실물 맡기기", "steps": [
@@ -338,13 +342,14 @@ window.addEventListener('hashchange', function(){ location.reload(); });
 
   /* ---------- 메뉴 / 화면 전환 ---------- */
   const SUB_BUCKET = C.submissionBucket || "submission-photos";
-  const views = { find: $("view-find"), pickup: $("view-pickup"), submit: $("view-submit"), inquiry: $("view-inquiry") };
+  const views = { find: $("view-find"), pickup: $("view-pickup"), lost: $("view-lost"), submit: $("view-submit"), inquiry: $("view-inquiry") };
   const built = {};
   function show(view) {
     Object.entries(views).forEach(([k, el]) => { el.hidden = k !== view; });
     document.querySelectorAll("#menu button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.view === view)));
     $("menu").hidden = true; $("menubtn").setAttribute("aria-expanded", "false");
     if (view === "pickup") buildPickup(views.pickup);
+    if (view === "lost") buildLost(views.lost);
     if (view === "submit" && !built.submit) { built.submit = true; buildSubmit(views.submit); }
     if (view === "inquiry" && !built.inquiry) { built.inquiry = true; buildInquiry(views.inquiry); }
     window.scrollTo(0, 0);
@@ -411,10 +416,10 @@ window.addEventListener('hashchange', function(){ location.reload(); });
   }
   const slotErr = (error) => String((error && error.message) || "").includes("slot_taken");
 
-  /* ---------- 분실물 찾기 (찾으러 가기 예약) ---------- */
+  /* ---------- 찾아가기 예약 (찾으러 가기 예약) ---------- */
   async function buildPickup(root) {
     const preset = pickupPreset; pickupPreset = null;
-    const head = h("h2", { class: "pagehead", text: "분실물 찾기" });
+    const head = h("h2", { class: "pagehead", text: "찾아가기 예약" });
     root.replaceChildren(head, h("p", { class: "muted", text: "불러오는 중…" }));
     let list;
     if (!sb) list = DEMO.filter((i) => i.status === "stored");
@@ -464,6 +469,89 @@ window.addEventListener('hashchange', function(){ location.reload(); });
         { label: "하나 더 예약하기", fn: () => show("pickup") }));
     });
     root.replaceChildren(form);
+  }
+
+
+  /* ---------- 찾아주세요 (잃어버린 물건 신고) ---------- */
+  const LOST_PUBLIC = "id,name,category,description,photo_path,status,created_at";
+  const lostPhotoUrl = (path) => path && sb ? sb.storage.from(C.lostBucket || "lost-photos").getPublicUrl(path).data.publicUrl : null;
+  async function buildLost(root) {
+    const head = h("h2", { class: "pagehead", text: "찾아주세요" });
+    const listBox = h("div", { class: "list" }, h("p", { class: "muted", text: "불러오는 중…" }));
+    const formBox = h("div", { hidden: true });
+    const openBtn = h("button", { class: "btn block", type: "button", text: "+ 잃어버린 물건 신고하기" });
+    openBtn.addEventListener("click", () => { formBox.hidden = !formBox.hidden; openBtn.textContent = formBox.hidden ? "+ 잃어버린 물건 신고하기" : "접기"; });
+    root.replaceChildren(head,
+      h("section", { class: "notice" }, h("p", { text: "잃어버린 물건을 신고하면 아래 '찾는 중인 물건'에 올라가요. 신고한 물건이 분실물 리스트에 올라왔는지 직접 확인하고, 내 물건이면 찾아가기 예약을 해 주세요. 따로 연락은 가지 않아요. 이 물건을 주웠다면 분실물 등록에서 맡겨 주세요." })),
+      openBtn, formBox,
+      h("h3", { text: "찾는 중인 물건", style: "margin:18px 0 8px" }), listBox);
+
+    // 신고 폼
+    const name = h("input", { required: true, maxlength: "100", autocomplete: "off", placeholder: "예: 검정색 우산" });
+    const cat = h("select", {}, ...C.categories.map((c) => h("option", { value: c, text: c }))); cat.value = "기타";
+    const desc = h("textarea", { required: true, maxlength: "1000", placeholder: "색상, 브랜드, 크기 등 특징 (목록에 공개돼요)" });
+    const file = h("input", { type: "file", accept: "image/*" });
+    const prev = h("img", { class: "preview", alt: "사진 미리보기", hidden: true });
+    file.addEventListener("change", () => { photoDone = null; if (file.files[0]) { prev.src = URL.createObjectURL(file.files[0]); prev.hidden = false; } });
+    let photoDone = null;
+    const contact = h("input", { required: true, maxlength: "100", autocomplete: "off", placeholder: "예: 2학년 3반 홍길동" });
+    const trap = h("input", { name: "website", tabindex: "-1", autocomplete: "off", "aria-hidden": "true" });
+    const err = h("p", { class: "err", role: "alert" });
+    const btn = h("button", { class: "btn block", type: "submit", text: "신고하기" });
+    const form = h("form", {},
+      h("label", { text: "물품명 *" }), name,
+      h("label", { text: "종류" }), cat,
+      h("label", { text: "특징 *" }), desc,
+      h("p", { class: "help", text: "색상·브랜드처럼 목록에 나와도 괜찮은 내용만 적어 주세요. 주인 확인용 특징은 찾으러 갈 때 직접 말해 주세요." }),
+      h("label", { text: "사진 (선택)" }), file, prev,
+      h("p", { class: "help", text: "사진은 목록에 공개돼요. 이름표, 얼굴, 학번이 보이지 않게 해 주세요." }),
+      h("label", { text: "학년·반·이름 *" }), contact,
+      h("p", { class: "help", text: "목록에는 공개되지 않고 관리자만 볼 수 있어요. 전화번호나 주소는 적지 마세요." }),
+      h("div", { class: "hp" }, h("label", { text: "이 칸은 비워 두세요" }), trap),
+      err, h("div", { class: "formbtns" }, btn));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault(); err.textContent = "";
+      if (trap.value) { formBox.hidden = true; return; }
+      if (!sb) { err.textContent = "임시 화면이라 저장되지 않아요. (연결 후 사용할 수 있어요)"; return; }
+      if (!name.value.trim() || !desc.value.trim() || !contact.value.trim()) { err.textContent = "물품명, 특징, 학년·반·이름을 모두 적어 주세요."; return; }
+      if (tooSoon()) { err.textContent = "방금 보냈어요. 1분 뒤에 다시 시도해 주세요."; return; }
+      btn.disabled = true; btn.textContent = "보내는 중…";
+      try {
+        let photo_path = photoDone;
+        if (file.files[0] && !photo_path) {
+          const blob = await resizeImage(file.files[0]);
+          photo_path = crypto.randomUUID() + ".jpg";
+          const up = await sb.storage.from(C.lostBucket || "lost-photos").upload(photo_path, blob, { contentType: "image/jpeg" });
+          if (up.error) throw up.error;
+          photoDone = photo_path;
+        }
+        const { error } = await sb.from("lost_reports").insert({ name: name.value.trim(), category: cat.value, description: desc.value.trim(), contact: contact.value.trim(), photo_path });
+        if (error) throw error;
+        markSent();
+        root.replaceChildren(doneBox("신고가 접수됐어요", "'찾는 중인 물건'에 올라갔어요. 분실물 리스트에 같은 물건이 올라오는지 가끔 확인해 주세요. 따로 연락은 가지 않아요.",
+          { label: "하나 더 신고하기", fn: () => show("lost") }));
+      } catch (ex) {
+        err.textContent = "보내지 못했어요. 잠시 후 다시 시도해 주세요.";
+        btn.disabled = false; btn.textContent = "신고하기";
+      }
+    });
+    formBox.replaceChildren(form);
+
+    // 찾는 중인 물건 목록 (공개 컬럼만 요청)
+    if (!sb) { listBox.replaceChildren(h("p", { class: "empty", text: "임시 화면이라 목록이 없어요." })); return; }
+    const { data, error } = await sb.from("lost_reports").select(LOST_PUBLIC).eq("status", "open").order("created_at", { ascending: false }).limit(300);
+    if (error) { listBox.replaceChildren(h("p", { class: "empty", text: "목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요." })); return; }
+    if (!data.length) { listBox.replaceChildren(h("p", { class: "empty", text: "지금 찾는 중인 물건이 없어요." })); return; }
+    listBox.replaceChildren(...data.map((r) => {
+      const url = lostPhotoUrl(r.photo_path);
+      return h("article", { class: "card" }, h("div", { class: "card-main", style: "cursor:default" },
+        url ? h("img", { class: "thumb", src: url, alt: r.name + " 사진", loading: "lazy" }) : h("div", { class: "thumb noimg", text: "사진 없음" }),
+        h("div", { class: "info" },
+          h("div", { class: "row" }, h("span", { class: "no", text: r.category }), h("span", { class: "badge stored", text: "찾는 중" })),
+          h("h3", { class: "name", text: r.name }),
+          h("p", { class: "meta", style: "white-space:pre-wrap;word-break:break-word", text: r.description }),
+          h("p", { class: "meta", text: "신고일 " + formatDate(r.created_at) }))));
+    }));
   }
 
   /* ---------- 분실물 등록 신청 ---------- */
@@ -582,7 +670,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
   const SUB_BUCKET = C.submissionBucket || "submission-photos";
   const app = document.getElementById("app");
   const editor = document.getElementById("editor");
-  const state = { tab: "stored", q: "", items: [], sec: "items", subTab: "pending", inqTab: "open", retTab: "pending", bkTab: "up" };
+  const state = { tab: "stored", q: "", items: [], sec: "items", subTab: "pending", inqTab: "open", retTab: "pending", bkTab: "up", lostTab: "open" };
   const view = { content: null };
   let toastTimer;
 
@@ -657,24 +745,26 @@ window.addEventListener('hashchange', function(){ location.reload(); });
     app.replaceChildren(
       h("div", { class: "bar" }, h("h1", { text: "관리자", style: "margin:0;font-size:22px" }),
         h("button", { class: "btn ghost", type: "button", text: "로그아웃", onclick: async () => { await sb.auth.signOut(); showLogin(); } })),
-      h("div", { class: "tabs", role: "tablist" }, secBtn("items", "물품"), secBtn("book", "예약"), secBtn("ret", "찾기 신청"), secBtn("subs", "등록 신청"), secBtn("inq", "문의")),
+      h("div", { class: "tabs", role: "tablist" }, secBtn("items", "물품"), secBtn("book", "예약"), secBtn("ret", "찾기 신청"), secBtn("subs", "등록 신청"), secBtn("lost", "찾아주세요"), secBtn("inq", "문의")),
       content);
     showSection(content); refreshCounts();
   }
 
   async function refreshCounts() {
-    const [a, b, c] = await Promise.all([
+    const [a, b, c, d] = await Promise.all([
       sb.from("submissions").select("id", { count: "exact", head: true }).eq("status", "pending"),
       sb.from("inquiries").select("id", { count: "exact", head: true }).eq("is_done", false),
-      sb.from("return_requests").select("id", { count: "exact", head: true }).eq("status", "pending")]);
+      sb.from("return_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
+      sb.from("lost_reports").select("id", { count: "exact", head: true }).eq("status", "open")]);
     const set = (key, n) => { const el = app.querySelector(`[data-sec="${key}"]`); if (el) el.textContent = el.dataset.label + (n ? ` (${n})` : ""); };
-    set("subs", a.count); set("inq", b.count); set("ret", c.count);
+    set("subs", a.count); set("inq", b.count); set("ret", c.count); set("lost", d.count);
   }
 
   function showSection(content) {
     if (state.sec === "book") showBookings(content);
     else if (state.sec === "ret") showReturns(content);
     else if (state.sec === "subs") showSubmissions(content);
+    else if (state.sec === "lost") showLost(content);
     else if (state.sec === "inq") showInquiries(content);
     else showItems(content);
   }
@@ -794,13 +884,57 @@ window.addEventListener('hashchange', function(){ location.reload(); });
     list.replaceChildren(...out);
   }
 
+
+  /* ---------- 찾아주세요 (학생이 올린 잃어버린 물건) ---------- */
+  const LOSTST = { open: "찾는 중", found: "찾음" };
+  async function showLost(content) {
+    const list = h("div", { class: "list" }, h("p", { class: "muted", text: "불러오는 중…" }));
+    const tabBtn = (key, label) => h("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(state.lostTab === key), text: label,
+      onclick: () => { state.lostTab = key; showLost(content); } });
+    content.replaceChildren(
+      h("p", { class: "muted", text: "학생이 올린 '찾아주세요' 신고입니다. 승인 없이 바로 학생 화면의 '찾는 중인 물건'에 공개되니, 부적절한 글이나 사진은 삭제하세요. 신고자(학년·반·이름)는 여기서만 보입니다." }),
+      h("div", { class: "tabs", role: "tablist" }, tabBtn("open", "찾는 중"), tabBtn("found", "찾음")), list);
+    const { data, error } = await sb.from("lost_reports").select("*").eq("status", state.lostTab).order("created_at", { ascending: false }).limit(500);
+    if (error) { list.replaceChildren(h("p", { class: "err", text: "불러오기 실패: " + msgOf(error) + " (찾아주세요 SQL을 실행했는지 확인하세요.)" })); return; }
+    if (!data.length) { list.replaceChildren(h("p", { class: "empty", text: state.lostTab === "open" ? "찾는 중인 신고가 없습니다." : "찾음으로 처리된 신고가 없습니다." })); return; }
+    list.replaceChildren(...data.map((r) => {
+      const url = r.photo_path ? sb.storage.from(C.lostBucket || "lost-photos").getPublicUrl(r.photo_path).data.publicUrl : null;
+      const meta = (t) => h("p", { class: "meta", style: "white-space:pre-wrap;word-break:break-word", text: t });
+      const open = r.status === "open";
+      return h("article", { class: "card" },
+        h("div", { class: "card-main", style: "cursor:default" },
+          url ? h("img", { class: "thumb", src: url, alt: r.name + " 사진", loading: "lazy" }) : h("div", { class: "thumb noimg", text: "사진 없음" }),
+          h("div", { class: "info" },
+            h("div", { class: "row" }, h("span", { class: "no", text: r.category }), h("span", { class: "badge " + (open ? "stored" : "returned"), text: LOSTST[r.status] })),
+            h("h3", { class: "name", text: r.name }),
+            meta("특징 " + r.description),
+            meta("신고자 " + r.contact),
+            meta("신고일 " + formatDate(r.created_at)))),
+        h("div", { class: "actions" },
+          h("button", { class: "btn", type: "button", text: open ? "찾았어요로 표시" : "찾는 중으로 되돌리기", onclick: () => toggleLost(r) }),
+          h("button", { class: "btn danger", type: "button", text: "삭제", onclick: () => deleteLost(r) })));
+    }));
+  }
+  async function toggleLost(r) {
+    try { await mustChange(sb.from("lost_reports").update({ status: r.status === "open" ? "found" : "open" }).eq("id", r.id)); toast("바꿨습니다."); refreshView(); }
+    catch (e) { toast("처리 실패: " + msgOf(e)); }
+  }
+  async function deleteLost(r) {
+    if (!confirm(`'${r.name}' 신고를 삭제할까요? 학생 화면에서도 사라지고 되돌릴 수 없습니다.`)) return;
+    try {
+      await mustChange(sb.from("lost_reports").delete().eq("id", r.id));
+      if (r.photo_path) { try { await sb.storage.from(C.lostBucket || "lost-photos").remove([r.photo_path]); } catch (e) { /* 사진 정리 실패는 무시 */ } }
+      toast("삭제했습니다."); refreshView();
+    } catch (e) { toast("삭제 실패: " + msgOf(e)); }
+  }
+
   /* ---------- 찾기 신청 ---------- */
   async function showReturns(content) {
     const list = h("div", { class: "list" }, h("p", { class: "muted", text: "불러오는 중…" }));
     const tabBtn = (key, label) => h("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(state.retTab === key), text: label,
       onclick: () => { state.retTab = key; showReturns(content); } });
     content.replaceChildren(
-      h("p", { class: "muted", text: "학생이 '분실물 찾기'에서 예약한 신청입니다. 예약만으로는 반환하지 않고, 설명을 비공개 정보와 대조해 확인한 뒤 돌려주세요." }),
+      h("p", { class: "muted", text: "학생이 '찾아가기 예약'에서 예약한 신청입니다. 예약만으로는 반환하지 않고, 설명을 비공개 정보와 대조해 확인한 뒤 돌려주세요." }),
       h("div", { class: "tabs", role: "tablist" }, tabBtn("pending", "대기 중"), tabBtn("done", "처리됨")), list);
     let qy = sb.from("return_requests").select("*, items(seq_no,name,status,photo_path)").order("created_at", { ascending: false }).limit(500);
     qy = state.retTab === "pending" ? qy.eq("status", "pending") : qy.neq("status", "pending");
@@ -1035,6 +1169,9 @@ window.addEventListener('hashchange', function(){ location.reload(); });
     add(blocked(await sb.from("return_requests").select("*").limit(1)), "반환 신청 내용(신청자 정보)을 읽을 수 없음");
     add(blocked(await sb.from("return_requests").update({ status: "done" }).eq("id", Z).select()), "반환 신청을 처리 완료로 바꿀 수 없음");
     add(blocked(await sb.from("slot_bookings").select("*").limit(1)), "예약 기록을 직접 읽을 수 없음");
+    add(blocked(await sb.from("lost_reports").select("contact").limit(1)), "찾아주세요 신고자(학년·반·이름)를 읽을 수 없음");
+    add(blocked(await sb.from("lost_reports").update({ status: "found" }).eq("id", Z).select()), "찾아주세요 신고를 다른 사람이 수정할 수 없음");
+    add(blocked(await sb.from("lost_reports").delete().eq("id", Z).select()), "찾아주세요 신고를 다른 사람이 삭제할 수 없음");
     add(!!(await sb.from("slot_bookings").insert({ visit_place: "2-4반", visit_date: "2099-01-01", visit_slot: "12:50", kind: "drop", ref_id: Z })).error, "예약 칸을 직접 만들 수 없음");
     add(blocked(await sb.from("admins").select("*").limit(1)), "관리자 목록을 읽을 수 없음");
     add(blocked(await sb.from("items").update({ name: "x" }).eq("id", Z).select()), "물품을 수정할 수 없음");
