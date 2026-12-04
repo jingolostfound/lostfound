@@ -151,6 +151,7 @@ window.APP_CONFIG = {
     "기타"
   ],
   "storageLocation": "생활교육실",
+  "storagePlaces": ["생활교육실", "2-4반", "학생회실"],
   "reserve": {
     "slots": ["12:50", "13:00", "13:10"],
     "lastDate": "2026-12-31",
@@ -229,7 +230,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
           h("div", { class: "row" }, h("span", { class: "no", text: formatNo(item.seq_no) }), badge(item.status)),
           h("h3", { class: "name", text: item.name }),
           h("p", { class: "meta", text: "등록일 " + formatDate(item.registered_at) }),
-          h("p", { class: "meta", text: "보관 장소 " + C.storageLocation })
+          h("p", { class: "meta", text: "보관 장소 " + (item.storage_location || C.storageLocation) })
         )
       )
     );
@@ -321,7 +322,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
       h("dl", {},
         h("dt", { text: "종류" }), h("dd", { text: i.category }),
         h("dt", { text: "등록일" }), h("dd", { text: formatDate(i.registered_at) }),
-        h("dt", { text: "보관 장소" }), h("dd", { text: C.storageLocation }),
+        h("dt", { text: "보관 장소" }), h("dd", { text: i.storage_location || C.storageLocation }),
         i.status === "returned" ? [h("dt", { text: "반환일" }), h("dd", { text: formatDate(i.returned_at) })] : null
       ),
       i.status === "stored" ? h("p", { class: "notice-guide", text: "내 물건 같다면 아래 버튼으로 찾으러 갈 곳과 시간을 예약하고, 위 관리 번호를 기억해 와 주세요. 예약만으로는 돌려받을 수 없고, 가서 확인을 받아야 해요." }) : null,
@@ -1070,6 +1071,11 @@ window.addEventListener('hashchange', function(){ location.reload(); });
     const cat = h("select", {}, ...C.categories.map((c) => h("option", { value: c, text: c })));
     cat.value = (item && item.category) || (sub && sub.category) || "기타";
     const desc = h("textarea", { maxlength: "1000", placeholder: "학생에게 보여줄 간단한 설명 (색상, 크기 등)" }); desc.value = v((item && item.description) || (sub && sub.description));
+    const places = [...C.storagePlaces];
+    const curPlace = (item && item.storage_location) || (sub && places.includes(sub.visit_place) ? sub.visit_place : "") || C.storageLocation;
+    if (!places.includes(curPlace)) places.push(curPlace);
+    const place = h("select", {}, ...places.map((n) => h("option", { value: n, text: n })));
+    place.value = curPlace;
     const status = h("select", {}, h("option", { value: "stored", text: STATUS.stored }), h("option", { value: "returned", text: STATUS.returned }));
     status.value = (item && item.status) || "stored";
     const file = h("input", { type: "file", accept: "image/*" });
@@ -1091,7 +1097,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
       h("label", { text: "물품명 *" }), name,
       h("label", { text: "종류" }), cat,
       h("label", { text: "설명 (학생에게 공개)" }), desc,
-      h("p", { class: "help", text: "보관 장소는 모든 물품이 생활교육실로 자동 표시돼요." }),
+      h("label", { text: "보관 장소 (학생에게 공개)" }), place,
       h("label", { text: "사진 (선택)" }), file, prev,
       (item && item.photo_path) || (sub && sub.photo_path) ? h("label", { class: "check" }, rm, "현재 사진 삭제") : null,
       isNew ? null : h("label", { text: "반환 상태" }),
@@ -1122,7 +1128,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
           photo_path = newPath;
         }
 
-        const row = { name: name.value.trim(), category: cat.value, description: desc.value.trim(), storage_location: C.storageLocation, photo_path };
+        const row = { name: name.value.trim(), category: cat.value, description: desc.value.trim(), storage_location: place.value, photo_path };
         const privRow = { found_date: fDate.value || null, found_place: fPlace.value.trim(), features: feat.value.trim() };
 
         if (isNew) {
