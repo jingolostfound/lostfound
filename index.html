@@ -153,7 +153,7 @@ window.APP_CONFIG = {
   "storageLocation": "생활교육실",
   "storagePlaces": ["생활교육실", "2-4반", "학생회실"],
   "reserve": {
-    "slots": ["12:50", "13:00", "13:10"],
+    "slots": ["09:20", "10:20", "11:20", "12:50", "13:00", "13:10", "14:10", "15:10"],
     "lastDate": "2026-12-31",
     "dropPlaces": [
       { "name": "생활교육실", "reserve": false },
@@ -377,6 +377,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
   const R = C.reserve;
   const DOW = ["일", "월", "화", "수", "목", "금", "토"];
   const kstToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+  const slotLabel = (t) => { if (!t) return ""; const m = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) + 10; return t.slice(0, 5) + "~" + String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
   const kstNowHM = () => new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false });
   const dayLabel = (iso) => { const d = new Date(iso + "T00:00:00Z"); return (d.getUTCMonth() + 1) + "월 " + d.getUTCDate() + "일 (" + DOW[d.getUTCDay()] + ")"; };
   function weekdays() {
@@ -390,24 +391,24 @@ window.addEventListener('hashchange', function(){ location.reload(); });
   function schedulePicker(getPlace) {
     const days = weekdays();
     const dateSel = h("select", {}, h("option", { value: "", text: "날짜 선택" }), ...days.map((iso) => h("option", { value: iso, text: dayLabel(iso) })));
-    const slotSel = h("select", {}, h("option", { value: "", text: "시간 선택" }), ...R.slots.map((t) => h("option", { value: t, text: t })));
+    const slotSel = h("select", {}, h("option", { value: "", text: "시간 선택" }), ...R.slots.map((t) => h("option", { value: t, text: slotLabel(t) })));
     const box = h("div", {},
       h("label", { text: "날짜 *" }), dateSel,
       h("label", { text: "시간 *" }), slotSel,
-      h("p", { class: "help", text: "평일 " + R.slots.join(" · ") + " 중에서 고를 수 있어요. 한 시간대에는 1명만 예약할 수 있어요." }));
+      h("p", { class: "help", text: "평일 " + R.slots.map(slotLabel).join(" · ") + " 중에서 고를 수 있어요. 한 시간대에는 1명만 예약할 수 있어요." }));
     async function refresh() {
       const place = getPlace(), date = dateSel.value;
-      [...slotSel.options].forEach((o) => { o.disabled = false; o.textContent = o.value || "시간 선택"; });
+      [...slotSel.options].forEach((o) => { o.disabled = false; o.textContent = o.value ? slotLabel(o.value) : "시간 선택"; });
       if (!date) return;
       if (date === kstToday()) {
         const now = kstNowHM();
-        [...slotSel.options].forEach((o) => { if (o.value && o.value <= now) { o.disabled = true; o.textContent = o.value + " (지남)"; } });
+        [...slotSel.options].forEach((o) => { if (o.value && o.value <= now) { o.disabled = true; o.textContent = slotLabel(o.value) + " (지남)"; } });
       }
       if (sb && place) {
         const { data, error } = await sb.rpc("taken_slots", { p_place: place, p_date: date });
         if (!error) {
           const taken = (data || []).map((r) => (typeof r === "string" ? r : r.visit_slot));
-          [...slotSel.options].forEach((o) => { if (o.value && taken.includes(o.value)) { o.disabled = true; o.textContent = o.value + " (마감)"; } });
+          [...slotSel.options].forEach((o) => { if (o.value && taken.includes(o.value)) { o.disabled = true; o.textContent = slotLabel(o.value) + " (마감)"; } });
         }
       }
       if (slotSel.selectedOptions[0] && slotSel.selectedOptions[0].disabled) slotSel.value = "";
@@ -466,7 +467,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
       markSent();
       const it = list.find((x) => x.id === itemSel.value);
       root.replaceChildren(doneBox("예약이 접수됐어요",
-        dayLabel(v.date) + " " + v.slot + "에 " + placeSel.value + "로 와 주세요. 관리 번호 " + formatNo(it.seq_no) + "를 말하고, 잃어버린 상황과 사진에 없는 특징을 설명하면 확인한 뒤 돌려드려요. 따로 연락은 가지 않아요.",
+        dayLabel(v.date) + " " + slotLabel(v.slot) + "에 " + placeSel.value + "로 와 주세요. 관리 번호 " + formatNo(it.seq_no) + "를 말하고, 잃어버린 상황과 사진에 없는 특징을 설명하면 확인한 뒤 돌려드려요. 따로 연락은 가지 않아요.",
         { label: "하나 더 예약하기", fn: () => show("pickup") }));
     });
     root.replaceChildren(form);
@@ -623,7 +624,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
           visit_place: dropSel.value, visit_date: res ? v.date : null, visit_slot: res ? v.slot : null });
         if (error) throw error;
         markSent();
-        const where = res ? dayLabel(v.date) + " " + v.slot + "에 " + dropSel.value + "로" : dropSel.value + "로";
+        const where = res ? dayLabel(v.date) + " " + slotLabel(v.slot) + "에 " + dropSel.value + "로" : dropSel.value + "로";
         root.replaceChildren(doneBox("신청이 접수됐어요", "물건을 " + where + " 가져다 주세요. 확인한 뒤 목록에 올려요.", again));
       } catch (ex) {
         err.textContent = slotErr(ex) ? "방금 다른 사람이 이 시간을 예약했어요. 다른 시간을 골라 주세요." : "보내지 못했어요. 고른 시간이 지났거나 잠시 문제가 있을 수 있어요. 다시 시도해 주세요.";
@@ -819,7 +820,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
       s.found_place ? meta("발견 장소 " + s.found_place) : null,
       s.found_date ? meta("발견 날짜 " + s.found_date) : null,
       s.contact ? meta("보낸 사람 " + s.contact) : null,
-      s.visit_place ? meta("맡길 곳 " + s.visit_place + (s.visit_date ? " · 예약 " + s.visit_date + " " + s.visit_slot : "")) : null);
+      s.visit_place ? meta("맡길 곳 " + s.visit_place + (s.visit_date ? " · 예약 " + s.visit_date + " " + slotLabel(s.visit_slot) : "")) : null);
     const actions = pending
       ? [h("button", { class: "btn", type: "button", text: "승인하고 등록", onclick: () => openEditor(null, s) }),
          h("button", { class: "btn danger", type: "button", text: "거절", onclick: () => rejectSub(s) })]
@@ -878,7 +879,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
     rows.forEach((r) => {
       if (r.date !== last) { last = r.date; out.push(h("h3", { class: "bkday", text: dayLabelA(r.date) })); }
       out.push(h("article", { class: "card" }, h("div", { style: "padding:12px" },
-        h("div", { class: "row" }, h("span", { class: "name", style: "margin:0", text: r.slot + " · " + r.place }), h("span", { class: "badge " + (r.kind === "맡기기" ? "stored" : "returned"), text: r.kind })),
+        h("div", { class: "row" }, h("span", { class: "name", style: "margin:0", text: slotLabel(r.slot) + " · " + r.place }), h("span", { class: "badge " + (r.kind === "맡기기" ? "stored" : "returned"), text: r.kind })),
         h("p", { class: "meta", style: "word-break:break-word", text: r.what }),
         h("p", { class: "meta", style: "word-break:break-word", text: "학생 " + (r.who || "(이름 없음)") + (r.done ? " · 처리됨" : "") }))));
     });
@@ -955,7 +956,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
         h("h3", { class: "name", text: it.name || "" }),
         meta("신청 " + formatDate(r.created_at)),
         meta("신청자 " + r.contact),
-        r.visit_date ? meta("예약 " + r.visit_date + " " + r.visit_slot + " · " + r.visit_place) : null,
+        r.visit_date ? meta("예약 " + r.visit_date + " " + slotLabel(r.visit_slot) + " · " + r.visit_place) : null,
         it.status === "returned" ? meta("※ 이미 반환 완료된 물품입니다.") : null,
         pending && n > 1 ? h("p", { class: "err", style: "margin:6px 0 0", text: "⚠ 같은 물품에 " + n + "명이 신청했습니다. 임의로 반환하지 말고 학생회와 상의하세요." }) : null),
       h("div", { class: "actions" },
