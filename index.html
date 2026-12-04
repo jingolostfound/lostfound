@@ -1074,8 +1074,10 @@ window.addEventListener('hashchange', function(){ location.reload(); });
     const places = [...C.storagePlaces];
     const curPlace = (item && item.storage_location) || (sub && places.includes(sub.visit_place) ? sub.visit_place : "") || C.storageLocation;
     if (!places.includes(curPlace)) places.push(curPlace);
-    const place = h("select", {}, ...places.map((n) => h("option", { value: n, text: n })));
+    const place = h("select", {}, ...places.map((n) => h("option", { value: n, text: n })), h("option", { value: "__custom", text: "직접 입력…" }));
     place.value = curPlace;
+    const placeTxt = h("input", { maxlength: "50", placeholder: "보관 장소를 직접 입력", hidden: true });
+    place.addEventListener("change", () => { placeTxt.hidden = place.value !== "__custom"; if (!placeTxt.hidden) placeTxt.focus(); });
     const status = h("select", {}, h("option", { value: "stored", text: STATUS.stored }), h("option", { value: "returned", text: STATUS.returned }));
     status.value = (item && item.status) || "stored";
     const file = h("input", { type: "file", accept: "image/*" });
@@ -1097,7 +1099,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
       h("label", { text: "물품명 *" }), name,
       h("label", { text: "종류" }), cat,
       h("label", { text: "설명 (학생에게 공개)" }), desc,
-      h("label", { text: "보관 장소 (학생에게 공개)" }), place,
+      h("label", { text: "보관 장소 (학생에게 공개)" }), place, placeTxt,
       h("label", { text: "사진 (선택)" }), file, prev,
       (item && item.photo_path) || (sub && sub.photo_path) ? h("label", { class: "check" }, rm, "현재 사진 삭제") : null,
       isNew ? null : h("label", { text: "반환 상태" }),
@@ -1128,7 +1130,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
           photo_path = newPath;
         }
 
-        const row = { name: name.value.trim(), category: cat.value, description: desc.value.trim(), storage_location: place.value, photo_path };
+        const row = { name: name.value.trim(), category: cat.value, description: desc.value.trim(), storage_location: (place.value === "__custom" ? placeTxt.value.trim() : place.value) || C.storageLocation, photo_path };
         const privRow = { found_date: fDate.value || null, found_place: fPlace.value.trim(), features: feat.value.trim() };
 
         if (isNew) {
