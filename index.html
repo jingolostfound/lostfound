@@ -434,9 +434,11 @@ window.addEventListener('hashchange', function(){ location.reload(); });
     const itemSel = h("select", { required: true }, h("option", { value: "", text: "물건 선택" }), ...list.map((i) => h("option", { value: i.id, text: formatNo(i.seq_no) + " · " + i.name })));
     if (preset) itemSel.value = preset;
     const contact = h("input", { required: true, maxlength: "100", autocomplete: "off", placeholder: "예: 2학년 3반 홍길동" });
-    const placeSel = h("select", {}, ...R.pickupPlaces.map((n) => h("option", { value: n, text: n + " (예약 필요)" })));
+    const placeSel = h("select", {}, ...R.pickupPlaces.map((n) => h("option", { value: n, text: n + " (예약 필요)" })), h("option", { value: "__custom", text: "직접 입력 (예약 없음)" }));
+    const placeTxt = h("input", { maxlength: "50", autocomplete: "off", placeholder: "찾으러 갈 곳을 직접 적어 주세요", hidden: true });
     const picker = schedulePicker(() => placeSel.value);
-    placeSel.addEventListener("change", picker.refresh);
+    const isCustom = () => placeSel.value === "__custom";
+    placeSel.addEventListener("change", () => { placeTxt.hidden = !isCustom(); picker.box.hidden = isCustom(); if (!isCustom()) picker.refresh(); else placeTxt.focus(); });
     const err = h("p", { class: "err", role: "alert" });
     const btn = h("button", { class: "btn block", type: "submit", text: "예약하기" });
     const form = h("form", {},
@@ -446,7 +448,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
       h("p", { class: "help", text: "분실물 리스트에서 사진과 관리 번호를 먼저 확인해 보세요." }),
       h("label", { text: "학년·반·이름 *" }), contact,
       h("p", { class: "help", text: "본인 확인에만 쓰여요. 전화번호처럼 꼭 필요하지 않은 개인정보는 적지 마세요." }),
-      h("label", { text: "찾으러 갈 곳 *" }), placeSel,
+      h("label", { text: "찾으러 갈 곳 *" }), placeSel, placeTxt,
       picker.box,
       err, h("div", { class: "formbtns" }, btn));
     form.addEventListener("submit", async (e) => {
@@ -454,11 +456,13 @@ window.addEventListener('hashchange', function(){ location.reload(); });
       const v = picker.value();
       if (!itemSel.value) { err.textContent = "찾을 물건을 골라 주세요."; return; }
       if (!contact.value.trim()) { err.textContent = "학년·반·이름을 적어 주세요."; return; }
-      if (!v.date || !v.slot) { err.textContent = "날짜와 시간을 골라 주세요."; return; }
+      const custom = isCustom(), where = custom ? placeTxt.value.trim() : placeSel.value;
+      if (custom && !where) { err.textContent = "찾으러 갈 곳을 적어 주세요."; return; }
+      if (!custom && (!v.date || !v.slot)) { err.textContent = "날짜와 시간을 골라 주세요."; return; }
       if (!sb) { err.textContent = "임시 화면이라 저장되지 않아요. (연결 후 사용할 수 있어요)"; return; }
       if (tooSoon()) { err.textContent = "방금 보냈어요. 1분 뒤에 다시 시도해 주세요."; return; }
       btn.disabled = true; btn.textContent = "보내는 중…";
-      const { error } = await sb.from("return_requests").insert({ item_id: itemSel.value, contact: contact.value.trim(), visit_place: placeSel.value, visit_date: v.date, visit_slot: v.slot });
+      const { error } = await sb.from("return_requests").insert({ item_id: itemSel.value, contact: contact.value.trim(), visit_place: where, visit_date: custom ? null : v.date, visit_slot: custom ? null : v.slot });
       if (error) {
         err.textContent = slotErr(error) ? "방금 다른 사람이 이 시간을 예약했어요. 다른 시간을 골라 주세요."
           : "예약하지 못했어요. 이미 반환된 물건이거나 고른 시간이 지났을 수 있어요. 다시 시도해 주세요.";
@@ -467,7 +471,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
       markSent();
       const it = list.find((x) => x.id === itemSel.value);
       root.replaceChildren(doneBox("예약이 접수됐어요",
-        dayLabel(v.date) + " " + slotLabel(v.slot) + "에 " + placeSel.value + "로 와 주세요. 관리 번호 " + formatNo(it.seq_no) + "를 말하고, 잃어버린 상황과 사진에 없는 특징을 설명하면 확인한 뒤 돌려드려요. 따로 연락은 가지 않아요.",
+        (custom ? where + "(으)로 와 주세요. 관리 번호 " : dayLabel(v.date) + " " + slotLabel(v.slot) + "에 " + where + "로 와 주세요. 관리 번호 ") + formatNo(it.seq_no) + "를 말하고, 잃어버린 상황과 사진에 없는 특징을 설명하면 확인한 뒤 돌려드려요. 따로 연락은 가지 않아요.",
         { label: "하나 더 예약하기", fn: () => show("pickup") }));
     });
     root.replaceChildren(form);
@@ -956,7 +960,7 @@ window.addEventListener('hashchange', function(){ location.reload(); });
         h("h3", { class: "name", text: it.name || "" }),
         meta("신청 " + formatDate(r.created_at)),
         meta("신청자 " + r.contact),
-        r.visit_date ? meta("예약 " + r.visit_date + " " + slotLabel(r.visit_slot) + " · " + r.visit_place) : null,
+        r.visit_date ? meta("예약 " + r.visit_date + " " + slotLabel(r.visit_slot) + " · " + r.visit_place) : (r.visit_place ? meta("찾으러 갈 곳 " + r.visit_place + " (예약 없음)") : null),
         it.status === "returned" ? meta("※ 이미 반환 완료된 물품입니다.") : null,
         pending && n > 1 ? h("p", { class: "err", style: "margin:6px 0 0", text: "⚠ 같은 물품에 " + n + "명이 신청했습니다. 임의로 반환하지 말고 학생회와 상의하세요." }) : null),
       h("div", { class: "actions" },
